@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<library path="computed_torque_controller_plugin">
+  <class name="computed_torque_controller/ComputedTorqueController"
+         type="computed_torque_controller::ComputedTorqueController"
+         base_class_type="controller_interface::ControllerInterface">
+    <description>Seven-axis Franka computed-torque trajectory controller for Gazebo Sim.</description>
+  </class>
+</library>

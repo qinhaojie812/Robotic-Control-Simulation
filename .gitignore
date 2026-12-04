@@ -1,0 +1,10 @@
+build/
+install/
+log/
+tmp/
+src/franka_ros2/
+.colcon/
+__pycache__/
+*.pyc
+ctc_bags/
+ctc_analysis/

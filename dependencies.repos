@@ -1,0 +1,43 @@
+# Paths are relative to src/. Keep the parent checkout before its nested repositories.
+# The Franka pin supplies franka_gazebo_hardware and vendored realtime_tools.
+# These pins are shared by CTC and full-workspace builds. System dependencies
+# (including Pinocchio, ROS–Gazebo bridge and rosbag2 MCAP) come from package.xml via rosdep.
+repositories:
+  franka_ros2:
+    type: git
+    url: https://github.com/frankarobotics/franka_ros2.git
+    version: 4acc05c01ebfcdf916ee6b3df966df0ad7b2f9ec
+  franka_ros2/franka_description:
+    type: git
+    url: https://github.com/frankarobotics/franka_description.git
+    version: 7aeeddc449edf8d62b594f9e36a81da53e7796f9
+  franka_ros2/gz_ros2_control:
+    type: git
+    url: https://github.com/ros-controls/gz_ros2_control.git
+    version: 3e199ced3e775ee2094c323f1f183af6df43f69a
+  franka_ros2/libfranka:
+    # Its common submodule is pinned by libfranka and imported recursively.
+    type: git
+    url: https://github.com/frankarobotics/libfranka.git
+    version: 3cc708cafa1cdba49ceaab536a14216dfb7bf48a
+  franka_ros2/olvx_descriptions_module:
+    type: git
+    url: https://github.com/olive-robotics/olvx_descriptions_module.git
+    version: c3444ed7742305ecda813433371ee2113abc7a44
+  franka_ros2/ros2_control:
+    type: git
+    url: https://github.com/ros-controls/ros2_control.git
+    version: 67646cfe21853fe3a66386b106daed1853dc5197
+  franka_ros2/ros2_robotiq_gripper:
+    type: git
+    url: https://github.com/PickNikRobotics/ros2_robotiq_gripper.git
+    version: a74d007d8f2f06dc6a503ad21038ba869d4999a6
+  franka_ros2/serial:
+    type: git
+    url: https://github.com/tylerjw/serial.git
+    version: d8d160678aa0b31cdf467c052b954fa287cc6cdf
+  franka_ros2/zed_description:
+    type: git
+    url: https://github.com/stereolabs/zed-ros2-description.git
+    version: 1aa88b319897311d2f33882a4abbc40da8d75ace
+

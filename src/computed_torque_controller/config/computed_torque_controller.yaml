@@ -1,0 +1,59 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    computed_torque_controller:
+      type: computed_torque_controller/ComputedTorqueController
+
+computed_torque_controller:
+  ros__parameters:
+    robot_type: fr3
+    arm_prefix: ""
+    use_sim_time: true
+    tcp_frame: fr3_link8
+
+    # pd | pd_g | inverse_dynamics_ff | ctc
+    control_mode: ctc
+
+    # The local Franka Gazebo hardware adds g(q) after ros2_control write().
+    # Keep true with the launch file in this package. This is not a real-hardware config.
+    hardware_adds_gravity: true
+    use_external_wrench: true
+
+    # septic makes the endpoint jerk zero; quintic reproduces the previous reference.
+    trajectory_profile: septic
+    trajectory_duration: 6.0
+    trajectory_hold_time: 2.0
+    repeat_trajectory: false
+    trajectory_offset: [0.16, -0.13, 0.12, -0.16, 0.10, 0.13, -0.12]
+
+    # FR3 hard limits, radians. Endpoint is additionally kept 0.05 rad inside them.
+    position_lower_limits: [-2.9007, -1.8361, -2.9007, -3.0770, -2.8763, 0.4398, -3.0508]
+    position_upper_limits: [ 2.9007,  1.8361,  2.9007, -0.1169,  2.8763, 4.6216,  3.0508]
+    joint_limit_margin: 0.05
+
+    # Limits on link-side effort and link-side effort slew rate.
+    effort_limits: [87.0, 87.0, 87.0, 87.0, 12.0, 12.0, 12.0]
+    effort_rate_limits: [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
+
+    # Used by pd, pd_g and inverse_dynamics_ff. Units: Nm/rad and Nm*s/rad.
+    torque_kp: [60.0, 60.0, 50.0, 45.0, 15.0, 10.0, 8.0]
+    torque_kd: [ 8.0,  8.0,  7.0,  6.0,  3.0,  2.5, 2.0]
+
+    # Used only by CTC inside a=ddq_d+Kp*e+Kd*de. Units: s^-2 and s^-1.
+    ctc_kp: [80.0, 80.0, 70.0, 60.0, 45.0, 35.0, 180.0]
+    ctc_kd: [18.0, 18.0, 16.0, 15.0, 12.0, 10.0,  26.0]
+
+    use_friction: false
+    viscous_friction: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    coulomb_friction: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    friction_velocity_scale: 0.02
+
+    debug_topic: ~/debug
+    debug_publish_rate: 100.0
+    acceleration_filter_cutoff: 30.0
+    reset_position_jump_threshold: 0.35

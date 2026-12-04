@@ -1,0 +1,34 @@
+{
+  "configurations": [
+    {
+      "name": "franka-nullspace-drag",
+      "compilerPath": "/usr/bin/c++",
+      "compileCommands": "${workspaceFolder}/build/franka_nullspace_drag/compile_commands.json",
+      "cppStandard": "c++17",
+      "intelliSenseMode": "linux-gcc-x64",
+      "includePath": [
+        "${workspaceFolder}/src/franka_nullSpace_drag/include",
+        "${workspaceFolder}/src/franka_nullSpace_drag_admit/include",
+        "${workspaceFolder}/src/franka_rcm_drag/include",
+        "${workspaceFolder}/install/**/include/**",
+        "/opt/ros/jazzy/include/**",
+        "/usr/local/include/eigen3",
+        "/usr/include/eigen3"
+      ],
+      "browse": {
+        "path": [
+          "${workspaceFolder}/src/franka_nullSpace_drag/include",
+          "${workspaceFolder}/src/franka_nullSpace_drag_admit/include",
+          "${workspaceFolder}/src/franka_rcm_drag/include",
+          "${workspaceFolder}/install",
+          "/opt/ros/jazzy/include",
+          "/usr/local/include/eigen3",
+          "/usr/include/eigen3"
+        ],
+        "limitSymbolsToIncludedHeaders": true
+      },
+      "cStandard": "c17"
+    }
+  ],
+  "version": 4
+}

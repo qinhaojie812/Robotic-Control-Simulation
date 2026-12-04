@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+  <tabbed_widget name="Main Window" parent="main_window">
+    <Tab tab_name="Tracking &amp; effort" containers="1">
+      <Container>
+        <DockSplitter orientation="-" sizes="0.25;0.25;0.25;0.25" count="4">
+          <DockArea name="Joint error [rad]">
+            <plot mode="TimeSeries" style="Lines">
+              <curve name="q_error_j1" color="#1f77b4"/>
+              <curve name="q_error_j2" color="#d62728"/>
+              <curve name="q_error_j3" color="#2ca02c"/>
+              <curve name="q_error_j4" color="#9467bd"/>
+              <curve name="q_error_j5" color="#ff7f0e"/>
+              <curve name="q_error_j6" color="#17becf"/>
+              <curve name="q_error_j7" color="#8c564b"/>
+            </plot>
+          </DockArea>
+          <DockArea name="Joint 4 position [rad]">
+            <plot mode="TimeSeries" style="Lines">
+              <curve name="q_actual_j4" color="#1f77b4"/>
+              <curve name="q_desired_j4" color="#d62728"/>
+            </plot>
+          </DockArea>
+          <DockArea name="Commanded effort [Nm]">
+            <plot mode="TimeSeries" style="Lines">
+              <curve name="tau_command_j1" color="#1f77b4"/>
+              <curve name="tau_command_j2" color="#d62728"/>
+              <curve name="tau_command_j3" color="#2ca02c"/>
+              <curve name="tau_command_j4" color="#9467bd"/>
+              <curve name="tau_command_j5" color="#ff7f0e"/>
+              <curve name="tau_command_j6" color="#17becf"/>
+              <curve name="tau_command_j7" color="#8c564b"/>
+            </plot>
+          </DockArea>
+          <DockArea name="TCP error norm [m]">
+            <plot mode="TimeSeries" style="Lines">
+              <curve name="tcp_position_error_norm_m" color="#1f77b4"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <Tab tab_name="Timing" containers="1">
+      <Container>
+        <DockSplitter orientation="-" sizes="0.5;0.5" count="2">
+          <DockArea name="Control period [ms]">
+            <plot mode="TimeSeries" style="Lines">
+              <curve name="control_period_ms" color="#1f77b4"/>
+            </plot>
+          </DockArea>
+          <DockArea name="Computation time [us]">
+            <plot mode="TimeSeries" style="Lines">
+              <curve name="computation_time_us" color="#2ca02c"/>
+            </plot>
+          </DockArea>
+        </DockSplitter>
+      </Container>
+    </Tab>
+    <currentTabIndex index="0"/>
+  </tabbed_widget>
+  <use_relative_time_offset enabled="1"/>
+</root>
