@@ -14,6 +14,7 @@
 #include <rclcpp/publisher.hpp>
 #include <realtime_tools/realtime_publisher.hpp>
 
+#include "computed_torque_controller/cartesian_s_trajectory.hpp"
 #include "computed_torque_controller/msg/computed_torque_debug.hpp"
 #include "computed_torque_controller/quintic_trajectory.hpp"
 
@@ -41,12 +42,14 @@ class ComputedTorqueController : public controller_interface::ControllerInterfac
   using Debug = computed_torque_controller::msg::ComputedTorqueDebug;
 
   enum class Mode : uint8_t { kPd = 0, kPdGravity = 1, kInverseDynamicsFf = 2, kCtc = 3 };
+  enum class TrajectoryShape { kJointOffset, kCartesianS };
 
   bool readParameters();
   bool loadPinocchioModel();
   bool bindInterfaces();
+  bool planCartesianS(const Vector7& initial_q);
   void restartTrajectory(const rclcpp::Time& time, const Vector7& q);
-  void sampleTrajectory(double elapsed, Vector7& q_d, Vector7& dq_d, Vector7& ddq_d) const;
+  double sampleTrajectory(double elapsed, Vector7& q_d, Vector7& dq_d, Vector7& ddq_d) const;
   Eigen::Vector3d tcpPosition(const Vector7& q);
   void publishDebug(const rclcpp::Time& time, double elapsed, double period_sec,
                     double computation_sec, const Vector7& q, const Vector7& dq,
@@ -74,9 +77,11 @@ class ComputedTorqueController : public controller_interface::ControllerInterfac
   std::string tcp_frame_{"fr3_link8"};
   std::string mode_name_{"ctc"};
   std::string trajectory_profile_name_{"septic"};
+  std::string trajectory_shape_name_{"joint_offset"};
   std::string debug_topic_{"~/debug"};
   Mode mode_{Mode::kCtc};
   TrajectoryProfile trajectory_profile_{TrajectoryProfile::kSeptic};
+  TrajectoryShape trajectory_shape_{TrajectoryShape::kJointOffset};
   bool hardware_adds_gravity_{true};
   bool use_friction_{false};
   bool use_external_wrench_{true};
@@ -96,6 +101,8 @@ class ComputedTorqueController : public controller_interface::ControllerInterfac
   double friction_velocity_scale_{0.02};
   double trajectory_duration_{6.0};
   double trajectory_hold_time_{2.0};
+  double cartesian_s_length_{0.06};
+  double cartesian_s_amplitude_{0.02};
   double joint_limit_margin_{0.05};
   double debug_publish_rate_{100.0};
   double acceleration_filter_cutoff_{30.0};
@@ -109,6 +116,9 @@ class ComputedTorqueController : public controller_interface::ControllerInterfac
 
   Vector7 trajectory_start_{Vector7::Zero()};
   Vector7 trajectory_goal_{Vector7::Zero()};
+  JointPathSpline cartesian_s_spline_;
+  Eigen::Vector3d cartesian_s_origin_{Eigen::Vector3d::Zero()};
+  bool cartesian_s_plan_active_{false};
   Vector7 previous_q_{Vector7::Zero()};
   Vector7 previous_dq_{Vector7::Zero()};
   Vector7 filtered_ddq_{Vector7::Zero()};

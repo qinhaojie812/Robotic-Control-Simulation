@@ -51,8 +51,11 @@ controller_interface::CallbackReturn ComputedTorqueController::on_init() {
     auto_declare("use_external_wrench", use_external_wrench_);
     auto_declare("repeat_trajectory", repeat_trajectory_);
     auto_declare("trajectory_profile", trajectory_profile_name_);
+    auto_declare("trajectory_shape", trajectory_shape_name_);
     auto_declare("trajectory_duration", trajectory_duration_);
     auto_declare("trajectory_hold_time", trajectory_hold_time_);
+    auto_declare("cartesian_s_length", cartesian_s_length_);
+    auto_declare("cartesian_s_amplitude", cartesian_s_amplitude_);
     auto_declare("joint_limit_margin", joint_limit_margin_);
     auto_declare("debug_publish_rate", debug_publish_rate_);
     auto_declare("acceleration_filter_cutoff", acceleration_filter_cutoff_);
@@ -117,8 +120,11 @@ bool ComputedTorqueController::readParameters() {
   node->get_parameter("use_external_wrench", use_external_wrench_);
   node->get_parameter("repeat_trajectory", repeat_trajectory_);
   node->get_parameter("trajectory_profile", trajectory_profile_name_);
+  node->get_parameter("trajectory_shape", trajectory_shape_name_);
   node->get_parameter("trajectory_duration", trajectory_duration_);
   node->get_parameter("trajectory_hold_time", trajectory_hold_time_);
+  node->get_parameter("cartesian_s_length", cartesian_s_length_);
+  node->get_parameter("cartesian_s_amplitude", cartesian_s_amplitude_);
   node->get_parameter("joint_limit_margin", joint_limit_margin_);
   node->get_parameter("debug_publish_rate", debug_publish_rate_);
   node->get_parameter("acceleration_filter_cutoff", acceleration_filter_cutoff_);
@@ -177,6 +183,18 @@ bool ComputedTorqueController::readParameters() {
   } else {
     RCLCPP_ERROR(node->get_logger(), "Unknown trajectory_profile '%s'; choose septic or quintic",
                  trajectory_profile_name_.c_str());
+    valid = false;
+  }
+
+  if (trajectory_shape_name_ == "cartesian_s") {
+    trajectory_shape_ = TrajectoryShape::kCartesianS;
+    valid &= std::isfinite(cartesian_s_length_) && cartesian_s_length_ > 0.0;
+    valid &= std::isfinite(cartesian_s_amplitude_) && cartesian_s_amplitude_ >= 0.0;
+  } else if (trajectory_shape_name_ == "joint_offset") {
+    trajectory_shape_ = TrajectoryShape::kJointOffset;
+  } else {
+    RCLCPP_ERROR(node->get_logger(), "Unknown trajectory_shape '%s'; choose cartesian_s or joint_offset",
+                 trajectory_shape_name_.c_str());
     valid = false;
   }
 
@@ -251,7 +269,8 @@ bool ComputedTorqueController::loadPinocchioModel() {
                               std::abs(trajectory_offset_[index]) / trajectory_duration_;
     if (!(effort_limits_[index] > 0.0) ||
         !(q_upper_[index] - q_lower_[index] > 2.0 * joint_limit_margin_) ||
-        !(peak_speed <= model_.velocityLimit[v_index])) {
+        (trajectory_shape_ == TrajectoryShape::kJointOffset &&
+         !(peak_speed <= model_.velocityLimit[v_index]))) {
       RCLCPP_ERROR(node->get_logger(), "Invalid effort limit, position margin or trajectory speed for '%s'", joint_names_[index].c_str());
       return false;
     }
@@ -284,8 +303,9 @@ controller_interface::CallbackReturn ComputedTorqueController::on_configure(
   realtime_debug_publisher_->msg_.external_wrench_is_estimated = use_external_wrench_;
   realtime_debug_publisher_->msg_.hardware_adds_gravity = hardware_adds_gravity_;
   RCLCPP_INFO(get_node()->get_logger(),
-              "Configured %s mode with %s trajectory; lower-layer gravity compensation is %s",
-              mode_name_.c_str(), trajectory_profile_name_.c_str(),
+              "Configured %s mode with %s shape, %s time profile and %.3f s duration; lower-layer gravity compensation is %s",
+              mode_name_.c_str(), trajectory_shape_name_.c_str(), trajectory_profile_name_.c_str(),
+              trajectory_duration_,
               hardware_adds_gravity_ ? "enabled" : "disabled");
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -355,15 +375,24 @@ controller_interface::CallbackReturn ComputedTorqueController::on_activate(
   if (!bindInterfaces()) {
     return controller_interface::CallbackReturn::ERROR;
   }
+  Vector7 initial_q;
   for (std::size_t index = 0; index < kDof; ++index) {
     const auto value = state_interfaces_[position_indices_[index]].get_optional();
     if (!value || !std::isfinite(*value)) {
       RCLCPP_ERROR(get_node()->get_logger(), "Non-finite initial joint state");
       return controller_interface::CallbackReturn::ERROR;
     }
+    initial_q[index] = *value;
     if (!command_interfaces_[command_indices_[index]].set_value(0.0)) {
       return controller_interface::CallbackReturn::ERROR;
     }
+  }
+  cartesian_s_plan_active_ = false;
+  if (trajectory_shape_ == TrajectoryShape::kCartesianS) {
+    if (!planCartesianS(initial_q)) {
+      return controller_interface::CallbackReturn::ERROR;
+    }
+    cartesian_s_plan_active_ = true;
   }
   awaiting_first_update_ = true;
   RCLCPP_INFO(get_node()->get_logger(), "Activated simulation trajectory at the measured state");
@@ -382,8 +411,8 @@ controller_interface::CallbackReturn ComputedTorqueController::on_deactivate(
                    controller_interface::CallbackReturn::ERROR;
 }
 
-void ComputedTorqueController::sampleTrajectory(double elapsed, Vector7& q_d, Vector7& dq_d,
-                                                 Vector7& ddq_d) const {
+double ComputedTorqueController::sampleTrajectory(double elapsed, Vector7& q_d, Vector7& dq_d,
+                                                   Vector7& ddq_d) const {
   double sample_time = std::max(0.0, elapsed);
   const double cycle = 2.0 * trajectory_duration_ + 2.0 * trajectory_hold_time_;
   if (repeat_trajectory_ && cycle > 0.0) {
@@ -395,6 +424,23 @@ void ComputedTorqueController::sampleTrajectory(double elapsed, Vector7& q_d, Ve
     reverse = true;
   }
   const double polynomial_time = std::min(sample_time, trajectory_duration_);
+  if (trajectory_shape_ == TrajectoryShape::kCartesianS) {
+    if (!cartesian_s_plan_active_) {
+      q_d = trajectory_start_;
+      dq_d.setZero();
+      ddq_d.setZero();
+      return 0.0;
+    }
+    const auto phase = samplePolynomial(trajectory_profile_, reverse ? 1.0 : 0.0,
+                                        reverse ? 0.0 : 1.0, polynomial_time,
+                                        trajectory_duration_);
+    const auto reference = cartesian_s_spline_.sample(phase.position);
+    q_d = reference.position;
+    dq_d = reference.phase_derivative * phase.velocity;
+    ddq_d = reference.phase_second_derivative * (phase.velocity * phase.velocity) +
+            reference.phase_derivative * phase.acceleration;
+    return phase.position;
+  }
   for (std::size_t index = 0; index < kDof; ++index) {
     const double start = reverse ? trajectory_goal_[index] : trajectory_start_[index];
     const double goal = reverse ? trajectory_start_[index] : trajectory_goal_[index];
@@ -404,6 +450,7 @@ void ComputedTorqueController::sampleTrajectory(double elapsed, Vector7& q_d, Ve
     dq_d[index] = state.velocity;
     ddq_d[index] = state.acceleration;
   }
+  return 0.0;
 }
 
 Eigen::Vector3d ComputedTorqueController::tcpPosition(const Vector7& q) {
@@ -451,6 +498,13 @@ controller_interface::return_type ComputedTorqueController::update(const rclcpp:
   }
   const bool initialize = awaiting_first_update_ || time_reset || position_jump;
   if (initialize) {
+    if (cartesian_s_plan_active_ &&
+        (!awaiting_first_update_ ||
+         (q - cartesian_s_spline_.start()).cwiseAbs().maxCoeff() > 0.002)) {
+      cartesian_s_plan_active_ = false;
+      RCLCPP_WARN(get_node()->get_logger(),
+                  "Cartesian S plan no longer matches the measured state; holding until reactivation");
+    }
     restartTrajectory(time, q);
     restarted = !awaiting_first_update_;
     awaiting_first_update_ = false;
@@ -473,7 +527,7 @@ controller_interface::return_type ComputedTorqueController::update(const rclcpp:
   Vector7 q_d;
   Vector7 dq_d;
   Vector7 ddq_d;
-  sampleTrajectory(elapsed, q_d, dq_d, ddq_d);
+  const double phase = sampleTrajectory(elapsed, q_d, dq_d, ddq_d);
   const Vector7 q_error = q_d - q;
   const Vector7 dq_error = dq_d - dq;
 
@@ -559,7 +613,7 @@ controller_interface::return_type ComputedTorqueController::update(const rclcpp:
   }
   previous_tau_total_ = tau_limited;
 
-  Vector7 tau_command = tau_limited;
+  Vector7 tau_command = tau_limited; 
   if (hardware_adds_gravity_) {
     tau_command -= tau_gravity;
   }
@@ -577,7 +631,13 @@ controller_interface::return_type ComputedTorqueController::update(const rclcpp:
   if (debug_elapsed_ + 1e-10 >= debug_period_) {
     debug_elapsed_ = std::max(0.0, debug_elapsed_ - debug_period_);
     const Eigen::Vector3d tcp_actual = tcpPosition(q);
-    const Eigen::Vector3d tcp_desired = tcpPosition(q_d);
+    Eigen::Vector3d tcp_desired;
+    if (cartesian_s_plan_active_) {
+      tcp_desired = cartesian_s_origin_ +
+          cartesianSOffset(phase, cartesian_s_length_, cartesian_s_amplitude_);
+    } else {
+      tcp_desired = tcpPosition(q_d);
+    }
     const double computation_sec =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - computation_start).count();
     publishDebug(time, elapsed, dt, computation_sec, q, dq, ddq_estimated, q_d, dq_d, ddq_d,

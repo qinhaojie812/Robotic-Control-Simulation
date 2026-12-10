@@ -32,6 +32,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 
 set(CONTROLLER_LIBRARY ${PROJECT_NAME}_plugin)
 add_library(${CONTROLLER_LIBRARY} SHARED
+  src/cartesian_s_trajectory.cpp
   src/computed_torque_controller.cpp
 )
 target_include_directories(${CONTROLLER_LIBRARY} PUBLIC
@@ -60,7 +61,7 @@ install(TARGETS ${CONTROLLER_LIBRARY}
   RUNTIME DESTINATION bin
 )
 install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY config launch rviz DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config launch rviz worlds DESTINATION share/${PROJECT_NAME})
 install(PROGRAMS
   scripts/analyze_bag.py
   scripts/trajectory_visualizer.py
@@ -73,6 +74,9 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_quintic_trajectory test/test_quintic_trajectory.cpp)
   target_include_directories(test_quintic_trajectory PRIVATE include)
+  ament_add_gtest(test_cartesian_s_trajectory test/test_cartesian_s_trajectory.cpp)
+  target_include_directories(test_cartesian_s_trajectory PRIVATE include)
+  target_link_libraries(test_cartesian_s_trajectory Eigen3::Eigen)
 endif()
 
 ament_export_include_directories(include)

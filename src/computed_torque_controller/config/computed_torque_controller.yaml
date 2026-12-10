@@ -26,7 +26,12 @@ computed_torque_controller:
 
     # septic makes the endpoint jerk zero; quintic reproduces the previous reference.
     trajectory_profile: septic
-    trajectory_duration: 6.0
+    # cartesian_s moves the TCP in the world XY plane; joint_offset uses the offsets below.
+    trajectory_shape: cartesian_s
+    # Scale both S dimensions and duration together to retain the TCP speed profile.
+    trajectory_duration: 42.0
+    cartesian_s_length: 0.21
+    cartesian_s_amplitude: 0.07
     trajectory_hold_time: 2.0
     repeat_trajectory: false
     trajectory_offset: [0.16, -0.13, 0.12, -0.16, 0.10, 0.13, -0.12]

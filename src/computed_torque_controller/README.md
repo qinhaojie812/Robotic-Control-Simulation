@@ -44,23 +44,36 @@ ros2 launch computed_torque_controller sim.launch.py mode:=ctc rviz:=false
 
 ```bash
 ros2 launch computed_torque_controller sim.launch.py \
-  mode:=ctc rviz:=false gz_args:="-r -s empty.sdf"
+  mode:=ctc rviz:=false gz_args:="-r -s ctc_world.sdf"
 ```
 
-控制器配置时校验 Gazebo 后端与重力补偿模式。轨迹从激活后的首个实测关节位置出发，默认以七次
-多项式（`trajectory_profile: septic`）移动 6 秒，之后保持末端位置。速度、加速度和加加速度
-在首尾均为零，使惯性前馈力矩在接入保持段时平缓收尾。保持姿态仍可能需要非零反馈力矩。
-可用 `config:=/绝对路径/参数.yaml` 传入配置副本，调整曲线类型、偏移、时间、限幅、增益和往返选项。
-`trajectory_profile: quintic` 可复现旧版五次参考。相同位移和时长下，七次曲线的理论峰值速度为五次的
-`7/6`，将七次轨迹时长从 6 秒增至 7 秒即可对齐旧曲线的峰值速度。
-终点按 URDF 与配置的交集限位裁剪，配置阶段按所选曲线检查峰值速度。限幅和变化率限幅作用于
-重力叠加后的模型估算总力矩，首周期从当前模型重力维持力矩开始。
+默认加载包内的 [CTC 仿真世界](worlds/ctc_world.sdf)，重力为 `0 0 -9.81` m/s²，
+与 Pinocchio 和 Franka Gazebo 硬件层的模型相同。旧启动命令中的裸文件名
+`empty.sdf` 在本启动文件中也映射到这个世界。传入其他 SDF 的绝对路径时，使用该世界文件中的重力。
+
+控制器配置时校验 Gazebo 后端与重力补偿模式。默认 `trajectory_shape: cartesian_s`，
+TCP 从激活时的实测起点出发，在 world 的 XY 平面用 42 秒前进 210 mm，Y 方向横摆
+±70 mm，保持起始高度与姿态，走完后保持终点。相对早期 12 秒轨迹，距离、振幅和时长
+同时放大 3.5 倍，维持相同的 TCP 参考峰值速度。用 `cartesian_s_length` 和
+`cartesian_s_amplitude` 配置距离和单侧振幅，单位均为米，`trajectory_duration` 的单位为秒。
+
+S 形由路径参数 `s` 定义为 `x=x0+length*s`、`y=y0+amplitude*sin(2*pi*s)`、
+`z=z0`。激活时对路径采样求逆运动学，拟合二阶连续关节样条并检查关节位置、速度和 TCP
+拟合误差。控制循环按七次时间曲线（`trajectory_profile: septic`）采样，输出期望关节位置、
+速度和加速度。时间曲线首尾的速度、加速度和加加速度为零，使惯性前馈平缓收尾。
+S 形模式的 Debug 目标 TCP 为解析曲线位置，跟踪误差包含规划拟合与控制跟踪两部分。
+
+可用 `config:=/绝对路径/参数.yaml` 传入配置副本。设置 `trajectory_shape: joint_offset`
+可回到七轴偏移轨迹，配合 `trajectory_profile: quintic` 和 `trajectory_duration: 6.0`
+可复现最初的五次参考。旧配置未指定 `trajectory_shape` 时保留关节偏移模式。
+限幅和变化率限幅作用于重力叠加后的模型估算总力矩。保持末端仍可能需要非零反馈力矩。
 
 默认将七轴 URDF 的静摩擦在启动时设为 0 Nm，保留原有黏性阻尼和惯性参数。该设置用于让小幅、
 低加速度轨迹可用于刚体动力学对照。使用 `joint_friction:=original` 保留 FR3 原始模型的静摩擦，
 或输入非负 Nm 值做敏感性测试。两种设置均不改上游 xacro。
 
-暂停时轨迹时钟随仿真停止。控制器在收到倒退时间、大间隔或位置突跳时重新采样起点。
+暂停时轨迹时钟随仿真停止。收到倒退时间、大间隔或位置突跳时，关节偏移重新采样起点，
+S 形轨迹进入当前位置保持，重新激活时重新规划。
 当前锁定版 `gz_ros2_control` 会在时钟倒退时停止调用控制器，直到时间追上重置前的更新点。
 整场重置请结束并重新启动本 launch，重新运行一轮对照时也从独立启动开始。
 
@@ -117,7 +130,8 @@ RViz 的固定坐标系为 `world`，`Actual and desired TCP paths` 的 `Topic` 
 
 ## 本地验证
 
-运行 `colcon test --packages-select computed_torque_controller` 检查两种多项式、端点平滑性和力矩变化率。
+运行 `colcon test --packages-select computed_torque_controller` 检查 S 形几何、关节样条连续性、
+两种时间曲线、端点平滑性和力矩变化率。
 早期无窗口 Gazebo 五次轨迹试跑中，七个 effort 命令接口全部占用。暂停时 Debug 停止发布，恢复后继续。
 1625 条样本覆盖 0 至 16.24 秒仿真时间，包含 6 秒运动和后续保持。最大单轴 RMSE 为
 0.00262 rad（第 7 轴），最大单轴峰值误差为 0.00623 rad（第 7 轴），TCP 峰值误差为 0.158 mm。

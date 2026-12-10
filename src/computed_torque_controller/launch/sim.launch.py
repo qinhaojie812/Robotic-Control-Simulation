@@ -2,14 +2,15 @@
 
 import math
 import os
+import shlex
 
 import xacro
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (
-    DeclareLaunchArgument, EmitEvent, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler,
-    SetEnvironmentVariable,
+    DeclareLaunchArgument, EmitEvent, IncludeLaunchDescription, LogInfo, OpaqueFunction,
+    RegisterEventHandler, SetEnvironmentVariable,
 )
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
@@ -18,6 +19,25 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+
+def _gazebo(context, world_path):
+    # Resolve the packaged world by absolute path, including the command used
+    # by older README copies. Explicit paths to other worlds pass through.
+    args = shlex.split(LaunchConfiguration('gz_args').perform(context))
+    aliases = {'ctc_world.sdf', 'empty.sdf'}
+    uses_ctc_world = any(arg in aliases for arg in args)
+    args = [world_path if arg in aliases else arg for arg in args]
+    actions = []
+    if uses_ctc_world:
+        actions.append(LogInfo(msg=f'CTC world: {world_path} (gravity 0 0 -9.81 m/s²)'))
+    actions.append(IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            PathJoinSubstitution([FindPackageShare('ros_gz_sim'), 'launch', 'gz_sim.launch.py'])
+        ),
+        launch_arguments={'gz_args': shlex.join(args)}.items(),
+    ))
+    return actions
 
 
 def _robot_nodes(context):
@@ -78,18 +98,12 @@ def generate_launch_description():
 
     mode = LaunchConfiguration('mode')
     rviz = LaunchConfiguration('rviz')
-    gz_args = LaunchConfiguration('gz_args')
+    world_path = os.path.join(package_share, 'worlds', 'ctc_world.sdf')
 
     resource_paths = [os.path.dirname(get_package_share_directory('franka_description'))]
     if os.environ.get('GZ_SIM_RESOURCE_PATH'):
         resource_paths.append(os.environ['GZ_SIM_RESOURCE_PATH'])
 
-    gazebo = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            PathJoinSubstitution([FindPackageShare('ros_gz_sim'), 'launch', 'gz_sim.launch.py'])
-        ),
-        launch_arguments={'gz_args': gz_args}.items(),
-    )
     spawn = Node(
         package='ros_gz_sim',
         executable='create',
@@ -153,9 +167,13 @@ def generate_launch_description():
             description='pd | pd_g | inverse_dynamics_ff | ctc',
         ),
         DeclareLaunchArgument('rviz', default_value='false'),
-        DeclareLaunchArgument('gz_args', default_value='-r empty.sdf'),
+        DeclareLaunchArgument(
+            'gz_args',
+            default_value='-r ctc_world.sdf',
+            description='Gazebo Sim arguments. Bare ctc_world.sdf and empty.sdf select the CTC world.',
+        ),
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.pathsep.join(resource_paths)),
-        gazebo,
+        OpaqueFunction(function=_gazebo, args=[world_path]),
         OpaqueFunction(function=_robot_nodes),
         bridge,
         RegisterEventHandler(OnProcessExit(target_action=spawn, on_exit=on_spawn_exit)),

@@ -69,7 +69,7 @@ colcon build --symlink-install --packages-select computed_torque_controller --cm
 source install/local_setup.bash
 colcon test --packages-select computed_torque_controller
 colcon test-result --test-result-base build/computed_torque_controller --verbose
-ros2 launch computed_torque_controller sim.launch.py mode:=ctc rviz:=false gz_args:="-r -s empty.sdf"
+ros2 launch computed_torque_controller sim.launch.py mode:=ctc rviz:=false gz_args:="-r -s ctc_world.sdf"
 ```
 
 在另一个终端加载同一工作区环境，可用 `ros2 control list_hardware_interfaces` 检查七路
@@ -84,5 +84,7 @@ ros2 run computed_torque_controller replay_debug.sh ctc_bags/fr3_ctc
 
 控制参数、底层重力语义、静摩擦选项、PlotJuggler/RViz2 和重置限制见
 [`computed_torque_controller` 使用说明](src/computed_torque_controller/README.md)。
+CTC 的 [Gazebo 世界](src/computed_torque_controller/worlds/ctc_world.sdf) 显式使用
+`0 0 -9.81` m/s²，与 Pinocchio 重力补偿一致。
 提交时跟踪自研源码、配置和说明，生成结果保存在本地。第三方版本变更通过清单管理，应在重新构建并
 验证 Gazebo 后更新对应版本。
