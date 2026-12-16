@@ -1,0 +1,6 @@
+computed_torque_controller:
+  ros__parameters:
+    # FR3 + axial instrument, 1 ms simulation, J1 through J7.
+    # Kp [Nm/rad], Kd [Nm s/rad]. Low J7 inertia requires much less derivative torque.
+    torque_kp: [480.0, 480.0, 400.0, 360.0, 90.0, 60.0, 8.0]
+    torque_kd: [32.0, 40.0, 24.0, 20.0, 2.5, 1.5, 0.05]

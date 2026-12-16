@@ -61,8 +61,9 @@ install(TARGETS ${CONTROLLER_LIBRARY}
   RUNTIME DESTINATION bin
 )
 install(DIRECTORY include/ DESTINATION include)
-install(DIRECTORY config launch rviz worlds DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY config launch rviz urdf worlds DESTINATION share/${PROJECT_NAME})
 install(PROGRAMS
+  scripts/auto_analyze.py
   scripts/analyze_bag.py
   scripts/trajectory_visualizer.py
   scripts/record_debug.sh

@@ -92,6 +92,7 @@ class ComputedTorqueController : public controller_interface::ControllerInterfac
   Vector7 q_upper_{Vector7::Zero()};
   Vector7 effort_limits_{Vector7::Zero()};
   Vector7 effort_rate_limits_{Vector7::Zero()};
+  double effort_command_rate_limit_{0.0};
   Vector7 torque_kp_{Vector7::Zero()};
   Vector7 torque_kd_{Vector7::Zero()};
   Vector7 ctc_kp_{Vector7::Zero()};
@@ -123,6 +124,7 @@ class ComputedTorqueController : public controller_interface::ControllerInterfac
   Vector7 previous_dq_{Vector7::Zero()};
   Vector7 filtered_ddq_{Vector7::Zero()};
   Vector7 previous_tau_total_{Vector7::Zero()};
+  Vector7 previous_tau_command_{Vector7::Zero()};
   rclcpp::Time trajectory_start_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Time last_update_time_{0, 0, RCL_ROS_TIME};
   bool have_previous_sample_{false};

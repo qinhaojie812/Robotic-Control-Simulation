@@ -1,7 +1,9 @@
 # computed_torque_controller
 
 ROS 2 Jazzy / Gazebo Sim 的七轴 Franka FR3 关节空间计算力矩控制器。Pinocchio 直接解析 Gazebo 与
-控制器管理器使用的 URDF。默认模型为固定基座、无夹爪的 FR3，TCP 取 `fr3_link8`。
+控制器管理器使用的 URDF。默认模型为固定基座、无夹爪的 FR3，法兰 `fr3_link8` 沿局部 +Z
+安装一根 0.30 m 长的圆柱器械，TCP 取尖端 `fr3_instrument_tip`。
+器械的默认仿真质量为 0.10 kg，半径为 8 mm，定义于 [器械模型](urdf/instrument.urdf.xacro)。
 
 ## 控制律与底层重力语义
 
@@ -26,6 +28,20 @@ tau_total = M(q) a + c(q,dq) + g(q) + tau_friction
 前三种模式的 `torque_kp`/`torque_kd` 单位为 `Nm/rad`、`Nm·s/rad`。
 可选摩擦补偿为黏性项加平滑库仑项，默认关闭，仅在后两种完整动力学模式中使用。
 
+## pd_g 调参
+
+运行 `ros2 launch computed_torque_controller sim.launch.py mode:=pd_g` 时，启动器先加载
+`config` 指定的通用参数，再用 [pd_g_gains.yaml](config/pd_g_gains.yaml) 覆盖两组力矩增益。
+可用 `pd_g_gains:=/absolute/path/to/gains.yaml` 试验另一组参数。数组按 J1 至 J7 排列。
+运行时可用 `ros2 param get /computed_torque_controller torque_kd` 核对生效值。
+
+默认增益按 FR3 同轴器械、1 ms 控制周期、32 s 笛卡尔 S 轨迹整定。
+重力补偿后的惯性和速度相关力矩由反馈提供。先降低低惯量 J7 的微分增益，
+避免速度反馈在离散控制中反复过度修正。再提高 J1 至 J6 的比例增益减小动态滞后，
+按各轴惯量分别调整微分增益。改变负载、轨迹速度或周期后，用相同轨迹逐组对照，
+先检查力矩饱和、限速和停止后的振荡，再比较关节峰值误差与 TCP 均方根误差。
+器械尖端与 J7 同轴，评估自转精度时应单独检查 J7 角误差。
+
 ## 安装与启动
 
 首次使用时在[工作区根目录](../../README.md#首次初始化-fr3-仿真)执行
@@ -37,7 +53,7 @@ tau_total = M(q) a + c(q,dq) + g(q) + tau_friction
 ```bash
 source /opt/ros/jazzy/setup.bash
 source install/local_setup.bash
-ros2 launch computed_torque_controller sim.launch.py mode:=ctc rviz:=false
+ros2 launch computed_torque_controller sim.launch.py mode:=ctc rviz:=true
 ```
 
 无窗口 smoke test 可用：
@@ -51,10 +67,12 @@ ros2 launch computed_torque_controller sim.launch.py \
 与 Pinocchio 和 Franka Gazebo 硬件层的模型相同。旧启动命令中的裸文件名
 `empty.sdf` 在本启动文件中也映射到这个世界。传入其他 SDF 的绝对路径时，使用该世界文件中的重力。
 
+启动时覆盖七轴出生角，默认 J1–J7 为 `[-0.144792, -0.777604, -1.42423, -2.25709, 0.279186, 2.1167, 0.0]` rad。
+可传入 `initial_positions:="q1,q2,q3,q4,q5,q6,q7"` 覆盖，需重启仿真生效。
+
 控制器配置时校验 Gazebo 后端与重力补偿模式。默认 `trajectory_shape: cartesian_s`，
-TCP 从激活时的实测起点出发，在 world 的 XY 平面用 42 秒前进 210 mm，Y 方向横摆
-±70 mm，保持起始高度与姿态，走完后保持终点。相对早期 12 秒轨迹，距离、振幅和时长
-同时放大 3.5 倍，维持相同的 TCP 参考峰值速度。用 `cartesian_s_length` 和
+器械尖端从激活时的实测起点出发，在 world 的 XY 平面用 42 秒前进 310 mm，Y 方向横摆
+±170 mm，保持起始高度与姿态，走完后保持终点。用 `cartesian_s_length` 和
 `cartesian_s_amplitude` 配置距离和单侧振幅，单位均为米，`trajectory_duration` 的单位为秒。
 
 S 形由路径参数 `s` 定义为 `x=x0+length*s`、`y=y0+amplitude*sin(2*pi*s)`、
@@ -66,7 +84,10 @@ S 形模式的 Debug 目标 TCP 为解析曲线位置，跟踪误差包含规划
 可用 `config:=/绝对路径/参数.yaml` 传入配置副本。设置 `trajectory_shape: joint_offset`
 可回到七轴偏移轨迹，配合 `trajectory_profile: quintic` 和 `trajectory_duration: 6.0`
 可复现最初的五次参考。旧配置未指定 `trajectory_shape` 时保留关节偏移模式。
-限幅和变化率限幅作用于重力叠加后的模型估算总力矩。保持末端仍可能需要非零反馈力矩。
+总力矩限幅及变化率限幅作用于重力叠加后的模型估算总力矩。另有
+`effort_command_rate_limit` 限制 CTC 实际写入 effort 的单拍变化率，默认 0.15 Nm/s，每个正常
+控制周期生效；设为 0 可关闭。两种限幅冲突时，总力矩约束优先。激活和轨迹重置仍走原初始化流程。
+Debug 的变化率限幅标志合并报告两层限速。保持末端仍可能需要非零反馈力矩。
 
 默认将七轴 URDF 的静摩擦在启动时设为 0 Nm，保留原有黏性阻尼和惯性参数。该设置用于让小幅、
 低加速度轨迹可用于刚体动力学对照。使用 `joint_friction:=original` 保留 FR3 原始模型的静摩擦，
@@ -85,7 +106,12 @@ DDS 负载限制，可能丢样。实际加速度是低通滤波后的速度差�
 关节传递力矩投影，外力为 Franka Gazebo 根据残差估计的 TCP 坐标系六维力。可用性由消息标志表示，
 不可用值用 NaN 表示。`tau_total_applied_estimated` 由已写入的 effort 加预测的后端重力得到。
 
-记录、回放和分析：
+仿真默认自动收集 Debug 数据。首次运动走完并经过配置的保持时间后，会在命令执行目录下
+的 `ctc_analysis/run_*` 中生成 `summary.json`、`samples.csv` 和 `tracking.png`。
+当前默认在轨迹时钟达到 44 秒时输出一次，之后仿真可继续运行。提前退出或轨迹中途重置时，
+不会生成完整轨迹的自动报告。可传 `auto_analyze:=false` 关闭，或用 `analysis_dir:=...` 更改目录。
+
+如需保留可回放的 rosbag2，手动录制流程仍可独立使用：
 录制：在终端 A 运行 record_debug.sh ctc_bags/fr3_ctc，再在终端 B 启动 Gazebo。录制程序会等待仿真时钟，并把 Debug 数据、关节状态、时钟和坐标变换保存到 ctc_bags/fr3_ctc/。跑完后在终端 A 按 Ctrl+C，让录包正常收尾。每次录制用一个新目录名。
 回放：`replay_debug.sh ctc_bags/fr3_ctc` 会把录包中的消息重新发布出来。这样可以在不启动 Gazebo 的情况下，用 PlotJuggler 重看曲线，或用 RViz 的轨迹可视化节点重看 TCP 路径。回放不会重新计算控制力矩或驱动机械臂。回放前先停止同一 ROS 域里的实时仿真，以免两路数据混在一起。
 分析：`analyze_bag.py` 直接读取录包，无需先回放。你的命令会在 ctc_analysis/fr3_ctc/ 下生成 summary.json（误差和力矩统计）、`samples.csv`（采样数据）和 tracking.png（跟踪曲线）。

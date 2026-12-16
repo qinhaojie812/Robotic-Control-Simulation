@@ -14,7 +14,7 @@ computed_torque_controller:
     robot_type: fr3
     arm_prefix: ""
     use_sim_time: true
-    tcp_frame: fr3_link8
+    tcp_frame: fr3_instrument_tip
 
     # pd | pd_g | inverse_dynamics_ff | ctc
     control_mode: ctc
@@ -29,9 +29,9 @@ computed_torque_controller:
     # cartesian_s moves the TCP in the world XY plane; joint_offset uses the offsets below.
     trajectory_shape: cartesian_s
     # Scale both S dimensions and duration together to retain the TCP speed profile.
-    trajectory_duration: 42.0
-    cartesian_s_length: 0.21
-    cartesian_s_amplitude: 0.07
+    trajectory_duration: 24.0
+    cartesian_s_length: 0.31
+    cartesian_s_amplitude: 0.17
     trajectory_hold_time: 2.0
     repeat_trajectory: false
     trajectory_offset: [0.16, -0.13, 0.12, -0.16, 0.10, 0.13, -0.12]
@@ -44,8 +44,10 @@ computed_torque_controller:
     # Limits on link-side effort and link-side effort slew rate.
     effort_limits: [87.0, 87.0, 87.0, 87.0, 12.0, 12.0, 12.0]
     effort_rate_limits: [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
+    # CTC effort command slew [Nm/s]. Set 0 to disable.
+    effort_command_rate_limit: 0.15
 
-    # Used by pd, pd_g and inverse_dynamics_ff. Units: Nm/rad and Nm*s/rad.
+    # Used by pd and inverse_dynamics_ff. sim.launch.py loads pd_g_gains.yaml for pd_g. Units: Nm/rad and Nm*s/rad.
     torque_kp: [60.0, 60.0, 50.0, 45.0, 15.0, 10.0, 8.0]
     torque_kd: [ 8.0,  8.0,  7.0,  6.0,  3.0,  2.5, 2.0]
 

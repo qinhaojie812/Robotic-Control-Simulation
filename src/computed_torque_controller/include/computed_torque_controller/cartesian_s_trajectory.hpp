@@ -19,7 +19,7 @@ inline Eigen::Vector3d cartesianSOffset(double phase, double length, double ampl
 class JointPathSpline {
  public:
   using JointVector = Eigen::Matrix<double, 7, 1>;
-  static constexpr std::size_t kSegments = 60;
+  static constexpr std::size_t kSegments = 180;
   using Knots = std::array<JointVector, kSegments + 1>;
 
   struct State {

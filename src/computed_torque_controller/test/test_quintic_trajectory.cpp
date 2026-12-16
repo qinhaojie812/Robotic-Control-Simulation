@@ -4,6 +4,22 @@
 
 namespace ctc = computed_torque_controller;
 
+TEST(CommandSlew, SuppressesSpikeWithoutChangingNormalRamp) {
+  bool limited = false;
+  EXPECT_NEAR(ctc::clampCommandRate(0.01905, 0.02786, 0.15, 0.001, -1, 1, limited),
+              0.02771, 1e-12);
+  EXPECT_TRUE(limited);
+  limited = false;
+  EXPECT_DOUBLE_EQ(ctc::clampCommandRate(0.02781, 0.02786, 0.15, 0.001, -1, 1, limited), 0.02781);
+  EXPECT_FALSE(limited);
+}
+
+TEST(CommandSlew, RetainsMandatoryTotalEffortBounds) {
+  bool limited = false;
+  EXPECT_DOUBLE_EQ(ctc::clampCommandRate(0.3, 0.0, 0.15, 0.001, 0.2, 0.4, limited), 0.2);
+  EXPECT_TRUE(limited);
+}
+
 TEST(QuinticTrajectory, BoundaryConditionsAreSmooth) {
   const auto start = ctc::sampleQuintic(-0.3, 0.7, 0.0, 4.0);
   EXPECT_DOUBLE_EQ(start.position, -0.3);

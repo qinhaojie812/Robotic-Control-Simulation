@@ -66,6 +66,7 @@ controller_interface::CallbackReturn ComputedTorqueController::on_init() {
     auto_declare<std::vector<double>>("position_upper_limits", {});
     auto_declare<std::vector<double>>("effort_limits", {});
     auto_declare<std::vector<double>>("effort_rate_limits", {});
+    auto_declare("effort_command_rate_limit", effort_command_rate_limit_);
     auto_declare<std::vector<double>>("torque_kp", {});
     auto_declare<std::vector<double>>("torque_kd", {});
     auto_declare<std::vector<double>>("ctc_kp", {});
@@ -154,6 +155,8 @@ bool ComputedTorqueController::readParameters() {
   valid &= read_vector("position_upper_limits", q_upper_);
   valid &= read_vector("effort_limits", effort_limits_);
   valid &= read_vector("effort_rate_limits", effort_rate_limits_);
+  node->get_parameter("effort_command_rate_limit", effort_command_rate_limit_);
+  valid &= std::isfinite(effort_command_rate_limit_) && effort_command_rate_limit_ >= 0.0;
   valid &= read_vector("torque_kp", torque_kp_);
   valid &= read_vector("torque_kd", torque_kd_);
   valid &= read_vector("ctc_kp", ctc_kp_);
@@ -611,11 +614,20 @@ controller_interface::return_type ComputedTorqueController::update(const rclcpp:
     tau_limited[index] = clampRate(tau_limited[index], previous,
                                     effort_rate_limits_[index], initialize ? 0.0 : dt, rate_limited);
   }
-  previous_tau_total_ = tau_limited;
-
-  Vector7 tau_command = tau_limited; 
+  Vector7 tau_command = tau_limited;
   if (hardware_adds_gravity_) {
     tau_command -= tau_gravity;
+  }
+  if (mode_ == Mode::kCtc && effort_command_rate_limit_ > 0.0 && !initialize) {
+    for (std::size_t index = 0; index < kDof; ++index) {
+      const double gravity = hardware_adds_gravity_ ? tau_gravity[index] : 0.0;
+      const double total_delta = effort_rate_limits_[index] * std::max(dt, 0.0);
+      const double lower = std::max(-effort_limits_[index], previous_tau_total_[index] - total_delta);
+      const double upper = std::min(effort_limits_[index], previous_tau_total_[index] + total_delta);
+      tau_command[index] = clampCommandRate(tau_command[index], previous_tau_command_[index],
+          effort_command_rate_limit_, dt, lower - gravity, upper - gravity, rate_limited);
+      tau_limited[index] = std::clamp(tau_command[index] + gravity, lower, upper);
+    }
   }
   const Vector7 tau_applied = tau_limited;
   if (!allFinite(tau_command)) {
@@ -626,6 +638,8 @@ controller_interface::return_type ComputedTorqueController::update(const rclcpp:
       return controller_interface::return_type::ERROR;
     }
   }
+  previous_tau_total_ = tau_limited;
+  previous_tau_command_ = tau_command;
 
   debug_elapsed_ += initialize ? 0.0 : std::max(dt, 0.0);
   if (debug_elapsed_ + 1e-10 >= debug_period_) {

@@ -72,6 +72,10 @@ colcon test-result --test-result-base build/computed_torque_controller --verbose
 ros2 launch computed_torque_controller sim.launch.py mode:=ctc rviz:=false gz_args:="-r -s ctc_world.sdf"
 ```
 
+选择重力补偿 PD 时，运行 `ros2 launch computed_torque_controller sim.launch.py mode:=pd_g`。
+启动文件自动加载 [pd_g 独立增益](src/computed_torque_controller/config/pd_g_gains.yaml)，
+[调参方法](src/computed_torque_controller/README.md#pd_g-调参)包含增益单位和验证步骤。
+
 在另一个终端加载同一工作区环境，可用 `ros2 control list_hardware_interfaces` 检查七路
 `fr3_joint*/effort` 是否已占用。需要覆盖起步阶段时，先在另一终端开始录包，再启动 Gazebo：
 

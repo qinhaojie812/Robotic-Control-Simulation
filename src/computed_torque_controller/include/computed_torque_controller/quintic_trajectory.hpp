@@ -64,4 +64,11 @@ inline double clampRate(double requested, double previous, double rate_limit, do
   return result;
 }
 
+// Mandatory total-effort bounds take priority if their interval does not
+// intersect the command slew interval.
+inline double clampCommandRate(double requested, double previous, double rate, double dt,
+                               double lower, double upper, bool& limited) {
+  return std::clamp(clampRate(requested, previous, rate, dt, limited), lower, upper);
+}
+
 }  // namespace computed_torque_controller

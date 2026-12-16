@@ -49,14 +49,8 @@ def read_debug(bag_directory):
     return messages
 
 
-def main():
-    parser = argparse.ArgumentParser(description='Analyze a computed-torque rosbag2 recording.')
-    parser.add_argument('bag', help='rosbag2 directory')
-    parser.add_argument('--output', default='ctc_analysis', help='result directory')
-    args = parser.parse_args()
-    os.makedirs(args.output, exist_ok=True)
-
-    messages = read_debug(args.bag)
+def write_analysis(messages, output):
+    os.makedirs(output, exist_ok=True)
     time = np.array([
         message.header.stamp.sec + message.header.stamp.nanosec * 1e-9
         for message in messages
@@ -96,10 +90,10 @@ def main():
         'actual_acceleration_source': 'finite-difference velocity, low-pass filtered',
         'external_wrench_source': 'Gazebo model-residual estimate' if messages[0].external_wrench_is_estimated else 'unavailable',
     }
-    with open(os.path.join(args.output, 'summary.json'), 'w', encoding='utf-8') as stream:
+    with open(os.path.join(output, 'summary.json'), 'w', encoding='utf-8') as stream:
         json.dump(summary, stream, indent=2)
 
-    with open(os.path.join(args.output, 'samples.csv'), 'w', newline='', encoding='utf-8') as stream:
+    with open(os.path.join(output, 'samples.csv'), 'w', newline='', encoding='utf-8') as stream:
         writer = csv.writer(stream)
         header = ['time_sec', 'trajectory_time_sec', 'control_period_ms', 'computation_time_us',
                   'tcp_position_error_norm_m']
@@ -126,8 +120,17 @@ def main():
         axis.grid(True, alpha=0.3)
         axis.legend(ncol=7, fontsize=8)
     figure.tight_layout()
-    figure.savefig(os.path.join(args.output, 'tracking.png'), dpi=160)
-    print(json.dumps(summary, indent=2))
+    figure.savefig(os.path.join(output, 'tracking.png'), dpi=160)
+    plt.close(figure)
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Analyze a computed-torque rosbag2 recording.')
+    parser.add_argument('bag', help='rosbag2 directory')
+    parser.add_argument('--output', default='ctc_analysis', help='result directory')
+    args = parser.parse_args()
+    print(json.dumps(write_analysis(read_debug(args.bag), args.output), indent=2))
 
 
 if __name__ == '__main__':

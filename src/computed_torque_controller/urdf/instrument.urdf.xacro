@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<robot name="fr3_instrument" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:property name="length" value="0.3"/>
+  <xacro:property name="radius" value="0.008"/>
+  <xacro:property name="mass" value="0.10"/>
+  <xacro:property name="ixy_axis" value="${mass * (3 * radius**2 + length**2) / 12}"/>
+  <link name="fr3_instrument_tip">
+    <inertial>
+      <origin xyz="0 0 ${-length / 2}"/>
+      <mass value="${mass}"/>
+      <inertia ixx="${ixy_axis}" iyy="${ixy_axis}" izz="${mass * radius**2 / 2}"
+               ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 ${-length / 2}"/>
+      <geometry><cylinder length="${length}" radius="${radius}"/></geometry>
+      <material name="instrument_blue"><color rgba="0.2 0.55 0.85 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${-length / 2}"/>
+      <geometry><cylinder length="${length}" radius="${radius}"/></geometry>
+    </collision>
+  </link>
+  <joint name="fr3_instrument_mount" type="fixed">
+    <parent link="fr3_link8"/>
+    <child link="fr3_instrument_tip"/>
+    <origin xyz="0 0 ${length}"/>
+  </joint>
+</robot>
